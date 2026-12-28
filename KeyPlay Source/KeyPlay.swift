@@ -1,6 +1,7 @@
 import AppKit
 import ApplicationServices
 import IOKit.hidsystem
+import os
 
 enum Playback: String, CaseIterable {
     case toggle = "play-pause"
@@ -25,6 +26,12 @@ enum Playback: String, CaseIterable {
     }
 }
 
+typealias PlayerCommand = (String, [String])
+
+struct CommandFailure: Error {
+    let message: String
+}
+
 enum Player: String, CaseIterable {
     case spotifast = "Spotifast"
     case spotify = "Spotify"
@@ -33,11 +40,10 @@ enum Player: String, CaseIterable {
 
     static let executable = "/Applications/Spotifast.app/Contents/MacOS/Spotifast"
 
-    func command(_ action: Playback) -> (String, [String]) {
+    func command(_ action: Playback) -> PlayerCommand {
         if self == .spotifast {
             return (Self.executable, [action.rawValue])
         }
-        let script: String
         if self == .youtube {
             let button: String
             switch action {
@@ -46,48 +52,156 @@ enum Player: String, CaseIterable {
             case .previous: button = ".previous-button"
             }
             let js = "(()=>{const b=document.querySelector('ytmusic-player-bar \(button)');if(!b)return 'missing';b.click();return 'ok'})()"
-            script = """
-            if application "Google Chrome" is not running then error "Open YouTube Music in Chrome."
-            tell application "Google Chrome"
-                repeat with w in windows
-                    repeat with t in tabs of w
-                        if URL of t starts with "https://music.youtube.com/" then
-                            set outcome to execute t javascript "\(js)"
-                            if outcome is "ok" then return
-                            error "Start a track in YouTube Music first."
-                        end if
-                    end repeat
-                end repeat
-            end tell
-            error "Open YouTube Music in Chrome."
-            """
-        } else {
-            let app = self == .spotify ? "Spotify" : "Music"
-            let verb = action == .toggle ? "playpause" : action.title.lowercased()
-            script = """
-            if application "\(app)" is not running then error "Open \(app) first."
-            tell application "\(app)" to \(verb)
-            """
+            return chromeCommand(js)
         }
+
+        let app = self == .spotify ? "Spotify" : "Music"
+        let verb = action == .toggle ? "playpause" : action.title.lowercased()
+        let script = """
+        if application "\(app)" is not running then error "Open \(app) first."
+        tell application "\(app)" to \(verb)
+        """
         return ("/usr/bin/osascript", ["-e", script])
     }
 
-    static func run(_ command: (String, [String])) -> String? {
+    func command(_ action: Action, restore: Int = 50) -> PlayerCommand {
+        if case .playback(let playback) = action { return command(playback) }
+
+        if self == .spotifast {
+            if case .volume(let delta) = action {
+                return (Self.executable, [delta > 0 ? "volume-up" : "volume-down", String(abs(delta))])
+            }
+            return (Self.executable, ["mute"])
+        }
+
+        if self == .youtube {
+            let operation: String
+            if case .volume(let delta) = action {
+                operation = """
+                const level = Math.min(100, Math.max(0, Math.round(video.volume * 100) + \(delta)));
+                const slider = document.querySelector('ytmusic-player-bar #volume-slider');
+                if (slider) {
+                    slider.value = level;
+                    slider.dispatchEvent(new Event('input', {bubbles:true}));
+                    slider.dispatchEvent(new Event('change', {bubbles:true}));
+                }
+                video.volume = level / 100;
+                video.muted = false;
+                """
+            } else {
+                operation = """
+                const button = document.querySelector('ytmusic-player-bar #volume-icon');
+                const wasMuted = video.muted;
+                const previousVolume = video.volume;
+                if (button) button.click();
+                if (video.muted === wasMuted && video.volume === previousVolume) {
+                    video.muted = !wasMuted;
+                }
+                """
+            }
+            return chromeCommand("""
+                (() => {
+                    const video = document.querySelector('video');
+                    if (!video) return 'missing';
+                    \(operation)
+                    return 'ok';
+                })()
+                """)
+        }
+
+        let app = self == .spotify ? "Spotify" : "Music"
+        let operation: String
+        if case .volume(let delta) = action {
+            operation = """
+            set targetLevel to (sound volume) + (\(delta))
+            if targetLevel < 0 then set targetLevel to 0
+            if targetLevel > 100 then set targetLevel to 100
+            set sound volume to targetLevel
+            \(self == .music ? "set mute to false" : "")
+            """
+        } else if self == .music {
+            operation = "set mute to not mute"
+        } else {
+            operation = """
+            set previousLevel to sound volume
+            if previousLevel is 0 then
+                set sound volume to \(restore)
+            else
+                set sound volume to 0
+            end if
+            return previousLevel
+            """
+        }
+        let script = """
+        if application "\(app)" is not running then error "Open \(app) first."
+        tell application "\(app)"
+        \(operation)
+        end tell
+        """
+        return ("/usr/bin/osascript", ["-e", script])
+    }
+
+    private func chromeCommand(_ js: String) -> PlayerCommand {
+        let script = """
+        if application "Google Chrome" is not running then error "Open YouTube Music in Chrome."
+        tell application "Google Chrome"
+            repeat with w in windows
+                repeat with t in tabs of w
+                    if URL of t starts with "https://music.youtube.com/" then
+                        set outcome to execute t javascript "\(js.replacingOccurrences(of: "\n", with: " "))"
+                        if outcome is "ok" then return
+                        error "Start a track in YouTube Music first."
+                    end if
+                end repeat
+            end repeat
+        end tell
+        error "Open YouTube Music in Chrome."
+        """
+        return ("/usr/bin/osascript", ["-e", script])
+    }
+
+    static func run(_ command: PlayerCommand) -> Result<String, CommandFailure> {
+        run(command, timeout: 3)
+    }
+
+    static func run(_ command: PlayerCommand, timeout: TimeInterval) -> Result<String, CommandFailure> {
         let process = Process()
         process.executableURL = URL(fileURLWithPath: command.0)
         process.arguments = command.1
-        let errors = Pipe()
-        process.standardOutput = FileHandle.nullDevice
-        process.standardError = errors
+        let output = Pipe()
+        process.standardOutput = output
+        process.standardError = output
+        let finished = DispatchGroup()
+        finished.enter()
+        process.terminationHandler = { _ in finished.leave() }
         do {
             try process.run()
-            let data = errors.fileHandleForReading.readDataToEndOfFile()
-            process.waitUntilExit()
-            if process.terminationStatus == 0 { return nil }
-            return String(decoding: data, as: UTF8.self).trimmingCharacters(in: .whitespacesAndNewlines)
         } catch {
-            return error.localizedDescription
+            return .failure(CommandFailure(message: error.localizedDescription))
         }
+
+        // Keep draining the pipe even after the diagnostic buffer is full.
+        let diagnostic = OSAllocatedUnfairLock(initialState: Data())
+        finished.enter()
+        DispatchQueue.global(qos: .userInitiated).async {
+            defer { finished.leave() }
+            let reader = output.fileHandleForReading
+            while true {
+                let chunk = reader.availableData
+                if chunk.isEmpty { break }
+                diagnostic.withLock { data in
+                    data.append(contentsOf: chunk.prefix(4096 - data.count))
+                }
+            }
+        }
+        guard finished.wait(timeout: .now() + timeout) == .success else {
+            if process.isRunning { process.terminate() }
+            return .failure(CommandFailure(message: "Player command timed out"))
+        }
+        let message = String(decoding: diagnostic.withLock { $0 }, as: UTF8.self)
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+        if process.terminationStatus == 0 { return .success(message) }
+        return .failure(CommandFailure(message: message.isEmpty ? "Player command failed" : message))
     }
 }
 
@@ -96,7 +210,14 @@ final class KeyPlay: NSObject, NSApplicationDelegate {
     private let menu = NSMenu()
     private let message = NSMenuItem(title: "", action: nil, keyEquivalent: "")
     private let permission = NSMenuItem(title: "Enable KeyPlay…", action: #selector(enable), keyEquivalent: "")
-    private let queue = DispatchQueue(label: "com.github.jickzx.KeyPlay.playback")
+    private var router = KeyRouter()
+    private lazy var dispatcher = CommandDispatcher { [weak self] target, failure in
+        DispatchQueue.main.async {
+            guard let self, self.player == target, self.error != failure else { return }
+            self.error = failure
+            self.update()
+        }
+    }
     private var tap: CFMachPort?
     private var source: CFRunLoopSource?
     private var timer: Timer?
@@ -138,19 +259,7 @@ final class KeyPlay: NSObject, NSApplicationDelegate {
 
     @objc private func control(_ sender: NSMenuItem) {
         guard let name = sender.representedObject as? String, let action = Playback(rawValue: name) else { return }
-        send(action)
-    }
-
-    private func send(_ action: Playback) {
-        let target = player
-        queue.async { [weak self] in
-            let failure = Player.run(target.command(action))
-            DispatchQueue.main.async {
-                guard let self, self.player == target else { return }
-                self.error = failure
-                self.update()
-            }
-        }
+        dispatcher.submit(.playback(action), player: player)
     }
 
     private func update() {
@@ -188,13 +297,12 @@ final class KeyPlay: NSObject, NSApplicationDelegate {
             let handler = Unmanaged<KeyPlay>.fromOpaque(context!).takeUnretainedValue()
             if type == .tapDisabledByTimeout || type == .tapDisabledByUserInput {
                 if let tap = handler.tap { CGEvent.tapEnable(tap: tap, enable: true) }
-            } else if let key = NSEvent(cgEvent: event), key.type == .systemDefined, key.subtype.rawValue == 8 {
-                let data = key.data1
-                if let action = Playback(key: Int32((data >> 16) & 0xffff)) {
-                    let state = (data >> 8) & 0xff
-                    if state == 0x0a && data & 1 == 0 { handler.send(action) }
-                    if state == 0x0a || state == 0x0b { return nil }
+            } else if let key = NSEvent(cgEvent: event) {
+                let player = handler.player
+                let consumed = handler.router.handle(key) { action, repeated in
+                    handler.dispatcher.submit(action, player: player, isRepeat: repeated)
                 }
+                if consumed { return nil }
             }
             return Unmanaged.passUnretained(event)
         }
@@ -212,22 +320,4 @@ final class KeyPlay: NSObject, NSApplicationDelegate {
         error = nil
         update()
     }
-}
-
-if CommandLine.arguments.dropFirst().first == "--check-spotifast" {
-    let result = Player.run((Player.executable, ["now-playing", "--raw"]))
-    if let result { print(result); exit(1) }
-    print("Spotifast responded")
-} else if CommandLine.arguments.dropFirst().first == "--show-commands" {
-    for player in Player.allCases {
-        for action in Playback.allCases {
-            let command = player.command(action)
-            print(player.rawValue, action.title, command.0, command.1)
-        }
-    }
-} else {
-    let app = NSApplication.shared
-    let delegate = KeyPlay()
-    app.delegate = delegate
-    app.run()
 }
