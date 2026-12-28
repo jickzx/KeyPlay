@@ -17,6 +17,24 @@ The script builds for your Mac and signs the app locally. Open the music-note me
 - **Spotify and Apple Music** use AppleScript and may request Automation permission.
 - **YouTube Music** uses the first matching tab in Google Chrome. Start a track and enable **View → Developer → Allow JavaScript from Apple Events** in Chrome. This setting also allows other authorized apps to run JavaScript in browser tabs.
 
+## App volume
+
+Hold **Command (⌘)** while pressing **Volume Up**, **Mute**, or **Volume Down** to control the selected player. Volume changes in 5-point steps. Holding a volume button repeats the adjustment. Mute toggles once per press. Without Command, all three buttons pass through to macOS.
+
+Spotify restores the level saved on mute, or 50% if the app was already at zero and KeyPlay has no saved level. Apple Music and Spotifast use their built-in mute controls. YouTube Music changes the video in the matching Chrome tab and updates the volume slider when present.
+
+## Tests
+
+Run `swift test` to check key routing, repeat handling, and player commands without changing playback or speaker volume. The end-to-end test sends synthetic events through the router and runs a recording subprocess. It does not require Accessibility access.
+
+For a live check, start a track in Spotifast with its volume between 1% and 95%. This test temporarily changes Spotifast volume, restores its starting level, and compares speaker output before and after.
+
+```sh
+KEYPLAY_LIVE_VOLUME_TESTS=1 swift test --filter LiveVolumeTests
+```
+
+To verify macOS delivers the shortcut, launch the built app, grant Accessibility access for this build, and select a player. Try all three buttons with Command and confirm only the player changes. Repeat without Command and check the speaker controls.
+
 ## Check playback
 
 The menu's playback controls work independently of keyboard capture. To check the Spotifast connection without changing playback, run:
