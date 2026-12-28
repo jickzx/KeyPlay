@@ -1,5 +1,7 @@
 # KeyPlay
 
+ended up realising after that htere's a literal github for this but whatever https://github.com/quentinlesceller/macmediakeyforwarder
+
 KeyPlay is a Swift menu bar app that routes play/pause, next and previous to a selected music player on macOS.
 
 ## Build and run
