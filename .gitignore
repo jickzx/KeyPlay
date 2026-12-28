@@ -1,0 +1,6 @@
+# Local build products
+.DS_Store
+*.app/
+.build/
+ScriptChecks/
+*.scpt
