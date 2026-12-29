@@ -6,12 +6,16 @@ KeyPlay is a Swift menu bar app that routes play/pause, next and previous to a s
 
 ## Build and run
 
-On macOS 14 or later with Xcode Command Line Tools installed, run these commands in the repository folder.
+On macOS 14 or later, download **KeyPlay.zip** from the [latest release](https://github.com/jickzx/KeyPlay/releases/latest), unzip it and move KeyPlay.app to Applications. For an update, quit KeyPlay before replacing the previous copy. The ZIP uses local signing without Apple notarization, so macOS may block the download from launching.
+
+To build from source, download the source archive or clone the repository. With Xcode Command Line Tools installed, run these commands in the project folder.
 
 ```sh
 ./build.sh
 open "KeyPlay.app"
 ```
+
+For a tagged release, supply its version and build number from the release’s appcast so KeyPlay can recognize the installed version. For example, use `KEYPLAY_VERSION=1.1.0 KEYPLAY_BUILD_NUMBER=2 ./build.sh` for version 1.1.0, build 2.
 
 The script builds for your Mac and signs the app locally. Open the music-note menu to choose a player. To capture keyboard controls, choose **Enable KeyPlay** and grant KeyPlay access in **System Settings → Privacy & Security → Accessibility**. Quit other apps that intercept playback keys.
 
@@ -21,21 +25,21 @@ The script builds for your Mac and signs the app locally. Open the music-note me
 
 ## Updates
 
-The first Sparkle-enabled build needs a manual install. On first launch, KeyPlay asks whether to check for updates. Select **Automatically download and install updates** to opt in to installation as well. You can also choose **Check for Updates…** in the menu. Sparkle normally checks once a day while KeyPlay is running.
+On first launch, KeyPlay asks whether to check for updates automatically. If you opt in, Sparkle usually checks once a day while KeyPlay is running. You can also choose **Check for Updates…** in the menu.
+
+When an update is available, **Learn More…** opens its GitHub release page. Choose when to install the new app manually. If the menu shows **KeyPlay inactive** after an update, macOS may need fresh Accessibility approval for that build.
 
 ## Publishing an update
 
-KeyPlay reads [the latest stable release's appcast](https://github.com/jickzx/KeyPlay/releases/latest/download/appcast.xml). Publish both assets together. The feed links to the ZIP for that exact tag. A release without the feed interrupts checks until the next release includes it.
-
-On the release Mac, use the same Developer ID Application certificate and the Sparkle signing key in the login Keychain under account `com.github.jickzx.KeyPlay`. Keep the private key backed up securely. Only the public key belongs in the source. Set `KEYPLAY_SIGN_IDENTITY` to the certificate name and `KEYPLAY_NOTARY_PROFILE` to a configured `notarytool` Keychain profile.
-
-Use a new version and a strictly increasing build number. For example, after version 1.0 (build 1), prepare version 1.1.0 (build 2).
+Use the Sparkle signing key in the login Keychain under account `com.github.jickzx.KeyPlay`. Keep the private key backed up securely. Only the public key belongs in the source. Choose a new version and a strictly increasing build number. For example, after version 1.0 (build 1), prepare version 1.1.0 (build 2).
 
 ```sh
 ./prepare-release.sh 1.1.0 2
 ```
 
-The script builds a universal app, signs and notarizes it, and verifies the signed archive and feed. Create a draft GitHub release tagged `v1.1.0`, attach **both** `.build/releases/v1.1.0/KeyPlay.zip` and `.build/releases/v1.1.0/appcast.xml`, then publish it as the latest stable release. For the next release, change the version, build number and tag together. Local builds use ad hoc signing by default and may need fresh Accessibility approval after rebuilding.
+The script creates a universal ZIP and a signed `appcast.xml` that links to the exact release page. It uses local signing by default. Before publishing, test the downloaded ZIP on a separate Mac with standard security settings. Check that the app opens, the update link works and the shortcuts still work after installation.
+
+Create a draft GitHub release tagged `v1.1.0`. Attach **both** `.build/releases/v1.1.0/KeyPlay.zip` and `.build/releases/v1.1.0/appcast.xml` before publishing it as the latest stable release. GitHub adds the source archives automatically. KeyPlay reads the [latest release's feed](https://github.com/jickzx/KeyPlay/releases/latest/download/appcast.xml), so include it with each stable release.
 
 ## App volume
 

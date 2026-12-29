@@ -6,8 +6,10 @@ app="${KEYPLAY_BUILD_DIR:-.}/KeyPlay.app"
 identity="${KEYPLAY_SIGN_IDENTITY:--}"
 options=(--configuration release --disable-automatic-resolution)
 signing=(--force --sign "$identity")
-if [[ "$identity" != "-" ]]; then
+if [[ "$identity" != "-" || "${KEYPLAY_UNIVERSAL:-0}" == 1 ]]; then
     options+=(--arch arm64 --arch x86_64)
+fi
+if [[ "$identity" != "-" ]]; then
     signing+=(--options runtime --timestamp)
 fi
 

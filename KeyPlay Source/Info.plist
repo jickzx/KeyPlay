@@ -14,6 +14,7 @@
     <key>SUFeedURL</key><string>https://github.com/jickzx/KeyPlay/releases/latest/download/appcast.xml</string>
     <key>SUPublicEDKey</key><string>51s0gx+y5pdkSYvDMT7KfGCtF5f4FTZKOl4W1XDAlzE=</string>
     <key>SUPromptUserOnFirstLaunch</key><true/>
+    <key>SUAllowsAutomaticUpdates</key><false/>
     <key>SURequireSignedFeed</key><true/>
     <key>SURequireFeedBundleIdentifier</key><true/>
     <key>SUVerifyUpdateBeforeExtraction</key><true/>
