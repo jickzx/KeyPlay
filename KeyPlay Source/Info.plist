@@ -11,6 +11,13 @@
     <key>CFBundleVersion</key><string>1</string>
     <key>LSMinimumSystemVersion</key><string>14.0</string>
     <key>LSUIElement</key><true/>
+    <key>SUFeedURL</key><string>https://github.com/jickzx/KeyPlay/releases/latest/download/appcast.xml</string>
+    <key>SUPublicEDKey</key><string>51s0gx+y5pdkSYvDMT7KfGCtF5f4FTZKOl4W1XDAlzE=</string>
+    <key>SUPromptUserOnFirstLaunch</key><true/>
+    <key>SURequireSignedFeed</key><true/>
+    <key>SURequireFeedBundleIdentifier</key><true/>
+    <key>SUVerifyUpdateBeforeExtraction</key><true/>
+    <key>SUAllowsPackageUpdates</key><false/>
     <key>NSAppleEventsUsageDescription</key>
     <string>Send playback commands to your selected player or YouTube Music tab.</string>
 </dict>

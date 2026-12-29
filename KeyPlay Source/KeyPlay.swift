@@ -2,6 +2,7 @@ import AppKit
 import ApplicationServices
 import IOKit.hidsystem
 import os
+import Sparkle
 
 enum Playback: String, CaseIterable {
     case toggle = "play-pause"
@@ -208,6 +209,9 @@ enum Player: String, CaseIterable {
 final class KeyPlay: NSObject, NSApplicationDelegate {
     private let status = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
     private let menu = NSMenu()
+    private let updater = SPUStandardUpdaterController(
+        startingUpdater: false, updaterDelegate: nil, userDriverDelegate: nil
+    )
     private let message = NSMenuItem(title: "", action: nil, keyEquivalent: "")
     private let permission = NSMenuItem(title: "Enable KeyPlay…", action: #selector(enable), keyEquivalent: "")
     private var router = KeyRouter()
@@ -243,9 +247,16 @@ final class KeyPlay: NSObject, NSApplicationDelegate {
         menu.addItem(.separator())
         permission.target = self
         menu.addItem(permission)
+        let check = menu.addItem(
+            withTitle: "Check for Updates…",
+            action: #selector(SPUStandardUpdaterController.checkForUpdates(_:)),
+            keyEquivalent: ""
+        )
+        check.target = updater
         menu.addItem(withTitle: "Quit KeyPlay", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
         update()
         refreshTap()
+        updater.startUpdater()
         timer = Timer.scheduledTimer(withTimeInterval: 2, repeats: true) { [weak self] _ in self?.refreshTap() }
     }
 
